@@ -21,8 +21,7 @@ export const AppProvider = ({ children }: { children: React.ReactNode }) => {
     localStorage.getItem("token") ? false : true,
   );
 
-  // ✅ Persist onboarding state
-  const [onboardingCompleted, setOnboardingCompleted] = useState(
+  const [onboardingCompleted, setOnboardingCompletedState] = useState<boolean>(
     localStorage.getItem("onboardingCompleted") === "true",
   );
 
@@ -34,9 +33,12 @@ export const AppProvider = ({ children }: { children: React.ReactNode }) => {
       const { data } = await api.post("/api/auth/local/register", credentials);
 
       setUser({ ...data.user, token: data.jwt });
+
       if (data?.user?.age && data?.user?.weight && data?.user?.goal) {
-        setOnboardingCompleted(true);
+        setOnboardingCompletedState(true);
+        localStorage.setItem("onboardingCompleted", "true");
       }
+
       localStorage.setItem("token", data.jwt);
       api.defaults.headers.common["Authorization"] = `Bearer ${data.jwt}`;
     } catch (error: any) {
@@ -53,9 +55,12 @@ export const AppProvider = ({ children }: { children: React.ReactNode }) => {
       });
 
       setUser({ ...data.user, token: data.jwt });
+
       if (data?.user?.age && data?.user?.weight && data?.user?.goal) {
-        setOnboardingCompleted(true);
+        setOnboardingCompletedState(true);
+        localStorage.setItem("onboardingCompleted", "true");
       }
+
       localStorage.setItem("token", data.jwt);
       api.defaults.headers.common["Authorization"] = `Bearer ${data.jwt}`;
     } catch (error: any) {
@@ -64,30 +69,28 @@ export const AppProvider = ({ children }: { children: React.ReactNode }) => {
     }
   };
 
-  // AppContext.tsx updates
+  const fetchUser = async (token: string) => {
+    try {
+      const { data } = await api.get("/api/users/me", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
 
-const fetchUser = async (token: string) => {
-  try {
-    const { data } = await api.get("/api/users/me", {
-      headers: { Authorization: `Bearer ${token}` },
-    });
+      setUser({ ...data, token });
 
-    setUser({ ...data, token });
+      if (data?.age && data?.weight && data?.goal) {
+        setOnboardingCompletedState(true);
+        localStorage.setItem("onboardingCompleted", "true");
+      }
 
-    if (data?.age && data?.weight && data?.goal) {
-      setOnboardingCompleted(true);
-      localStorage.setItem("onboardingCompleted", "true");
+      api.defaults.headers.common["Authorization"] = `Bearer ${token}`;
+    } catch (error: any) {
+      console.error("Fetch User Error:", error);
+
+      if (error.response?.status === 401) logout();
+    } finally {
+      setIsUserFetched(true);
     }
-    
-    api.defaults.headers.common["Authorization"] = `Bearer ${token}`;
-  } catch (error: any) {
-    console.error("Fetch User Error:", error);
-    
-    if (error.response?.status === 401) logout();
-  } finally {
-    setIsUserFetched(true); 
-  }
-};
+  };
 
   const fetchFoodLogs = async (token: string) => {
     try {
@@ -115,20 +118,24 @@ const fetchUser = async (token: string) => {
 
   const logout = () => {
     localStorage.removeItem("token");
+    localStorage.removeItem("onboardingCompleted");
     setUser(null);
-    setOnboardingCompleted(false);
+    setOnboardingCompletedState(false);
     api.defaults.headers.common["Authorization"] = "";
     navigate("/");
   };
 
   useEffect(() => {
     const token = localStorage.getItem("token");
+
     if (token) {
       (async () => {
         await fetchUser(token);
         await fetchFoodLogs(token);
         await fetchActivityLogs(token);
       })();
+    } else {
+      setIsUserFetched(true);
     }
   }, []);
 
@@ -141,9 +148,14 @@ const fetchUser = async (token: string) => {
     isUserFetched,
     logout,
     onboardingCompleted,
-    setOnboardingCompleted: (value: boolean) => {
-      setOnboardingCompleted(value);
-      localStorage.setItem("onboardingCompleted", String(value));
+    setOnboardingCompleted: (
+      value: React.SetStateAction<boolean>,
+    ) => {
+      const newValue =
+        typeof value === "function" ? value(onboardingCompleted) : value;
+
+      setOnboardingCompletedState(newValue);
+      localStorage.setItem("onboardingCompleted", String(newValue));
     },
     allFoodLogs,
     setAllFoodLogs,

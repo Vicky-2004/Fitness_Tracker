@@ -81,9 +81,7 @@ const FoodLog = () => {
       setAllFoodLogs((prev) =>
         prev.filter((e) => e.documentId !== documentId),
       );
-      setEntries((prev) =>
-        prev.filter((e) => e.documentId !== documentId),
-      );
+      setEntries((prev) => prev.filter((e) => e.documentId !== documentId));
 
       toast.success("Entry deleted successfully");
     } catch (error: any) {
@@ -201,6 +199,7 @@ const FoodLog = () => {
                   onClick={() => handleQuickAdd(activity.name)}
                   className="px-4 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-xl text-sm font-medium"
                   key={activity.name}
+                  type="button"
                 >
                   {activity.emoji} {activity.name}
                 </button>
@@ -213,9 +212,13 @@ const FoodLog = () => {
             Add Food Entry
           </Button>
 
-          <Button className="w-full" onClick={() => inputRef.current?.click()}>
+          <Button
+            className="w-full"
+            onClick={() => inputRef.current?.click()}
+            disabled={loading}
+          >
             <SparkleIcon className="size-5" />
-            AI Food Snap
+            {loading ? "Analyzing Image..." : "AI Food Snap"}
           </Button>
 
           <input
@@ -324,6 +327,7 @@ const FoodLog = () => {
                           <button
                             onClick={() => handleDelete(entry.documentId)}
                             className="p-2 text-red-500 hover:bg-red-100 rounded-lg"
+                            type="button"
                           >
                             <Trash2Icon className="w-4 h-4" />
                           </button>
