@@ -2,6 +2,7 @@
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.auth import create_access_token, hash_password, verify_password
@@ -34,9 +35,22 @@ def register_user(payload: RegisterRequest, db: Session = Depends(get_db)) -> Au
         email=payload.email,
         hashed_password=hash_password(payload.password),
     )
-    db.add(user)
-    db.commit()
-    db.refresh(user)
+    try:
+        db.add(user)
+        db.commit()
+        db.refresh(user)
+    except IntegrityError as exc:
+        db.rollback()
+        if db.scalar(select(User.id).where(User.email == payload.email)) is not None:
+            detail = "Email is already registered"
+        elif db.scalar(select(User.id).where(User.username == payload.username)) is not None:
+            detail = "Username is already taken"
+        else:
+            detail = "Email or username is already registered"
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=detail,
+        ) from exc
 
     token = create_access_token(user)
     return AuthResponse(

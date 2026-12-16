@@ -1,6 +1,11 @@
 """Tests for health check, registration, login, and JWT authentication."""
 
+import jwt
 from fastapi.testclient import TestClient
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.config import get_settings
 
 
 def test_health_check(client: TestClient):
@@ -128,3 +133,45 @@ def test_protected_endpoint_requires_valid_jwt(client: TestClient):
         headers={"Authorization": "Bearer not-a-valid-jwt"},
     )
     assert bad_auth.status_code == 401
+
+    settings = get_settings()
+    out_of_range_jwt = jwt.encode(
+        {"sub": "999999999999999"},
+        settings.jwt_secret_key,
+        algorithm=settings.jwt_algorithm,
+    )
+    out_of_range_res = client.get(
+        "/api/users/me",
+        headers={"Authorization": f"Bearer {out_of_range_jwt}"},
+    )
+    assert out_of_range_res.status_code == 401
+
+
+def test_register_integrity_error_rolls_back_and_returns_400(client: TestClient, monkeypatch):
+    rollback_calls = {"count": 0}
+    orig_rollback = Session.rollback
+
+    def spy_rollback(self):
+        rollback_calls["count"] += 1
+        return orig_rollback(self)
+
+    def raise_integrity_error(self):
+        raise IntegrityError(
+            "INSERT INTO users ...",
+            {},
+            Exception("DETAIL: Key (email)=(race@example.com) already exists."),
+        )
+
+    monkeypatch.setattr(Session, "commit", raise_integrity_error)
+    monkeypatch.setattr(Session, "rollback", spy_rollback)
+
+    response = client.post(
+        "/api/auth/register",
+        json={"username": "raceuser", "email": "race@example.com", "password": "password123"},
+    )
+    assert response.status_code == 400
+    detail = response.json()["detail"]
+    assert "already registered" in detail or "already taken" in detail
+    assert "INSERT INTO" not in detail
+    assert "DETAIL:" not in detail
+    assert rollback_calls["count"] >= 1

@@ -2,12 +2,14 @@
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.auth import get_current_user
 from app.database import get_db
 from app.models import User
 from app.schemas import UserProfileUpdate, UserResponse
+from app.utils import is_valid_pg_int32
 
 router = APIRouter(prefix="/api/users", tags=["Users"])
 
@@ -40,9 +42,16 @@ def _apply_profile_updates(user: User, payload: UserProfileUpdate, db: Session) 
     if "dailyCalorieBurn" in update_data:
         user.daily_calorie_burn = update_data["dailyCalorieBurn"]
 
-    db.add(user)
-    db.commit()
-    db.refresh(user)
+    try:
+        db.add(user)
+        db.commit()
+        db.refresh(user)
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Username is already taken",
+        ) from exc
     return user
 
 
@@ -71,6 +80,11 @@ def update_user_profile_by_id(
     db: Session = Depends(get_db),
 ) -> UserResponse:
     """Update a user's profile by ID, strictly enforcing account ownership."""
+    if not is_valid_pg_int32(user_id):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid user ID",
+        )
     if current_user.id != user_id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,

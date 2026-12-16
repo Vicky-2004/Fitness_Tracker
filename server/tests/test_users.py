@@ -1,6 +1,8 @@
 """Tests for user profile retrieval, onboarding updates, and authorization."""
 
 from fastapi.testclient import TestClient
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
 
 from tests.conftest import register_and_get_headers
 
@@ -80,3 +82,65 @@ def test_profile_validation_errors(client: TestClient):
 
     bad_height = client.put("/api/users/me", headers=headers, json={"height": 50})
     assert bad_height.status_code == 422
+
+
+def test_user_id_postgresql_int32_boundaries(client: TestClient):
+    headers, _ = register_and_get_headers(client)
+
+    # Valid PostgreSQL signed 32-bit boundary ID (other user's ID) -> 403
+    max_int32 = client.put(
+        "/api/users/2147483647",
+        headers=headers,
+        json={"age": 28},
+    )
+    assert max_int32.status_code == 403
+
+    # Out-of-range numeric IDs rejected cleanly with 400 before DB checks
+    for bad_id in (0, -1, 2147483648, 99999999999999999999):
+        res = client.put(
+            f"/api/users/{bad_id}",
+            headers=headers,
+            json={"age": 28},
+        )
+        assert res.status_code == 400
+        assert res.json()["detail"] == "Invalid user ID"
+
+
+def test_username_update_integrity_error_rolls_back(client: TestClient, monkeypatch):
+    headers, _ = register_and_get_headers(client, username="firstuser", email="first@example.com")
+    rollback_calls = {"count": 0}
+    orig_rollback = Session.rollback
+
+    def spy_rollback(self):
+        rollback_calls["count"] += 1
+        return orig_rollback(self)
+
+    def raise_integrity_error(self):
+        raise IntegrityError(
+            "UPDATE users SET username = ...",
+            {},
+            Exception("DETAIL: Key (username)=(taken) already exists."),
+        )
+
+    monkeypatch.setattr(Session, "commit", raise_integrity_error)
+    monkeypatch.setattr(Session, "rollback", spy_rollback)
+
+    conflict_res = client.put(
+        "/api/users/me",
+        headers=headers,
+        json={"username": "concurrent_name"},
+    )
+    assert conflict_res.status_code == 400
+    assert conflict_res.json()["detail"] == "Username is already taken"
+    assert rollback_calls["count"] >= 1
+
+    # Restore normal commit and verify regular profile updates continue working
+    monkeypatch.undo()
+    ok_res = client.put(
+        "/api/users/me",
+        headers=headers,
+        json={"age": 29, "weight": 71.0, "goal": "maintain"},
+    )
+    assert ok_res.status_code == 200
+    assert ok_res.json()["username"] == "firstuser"
+    assert ok_res.json()["age"] == 29

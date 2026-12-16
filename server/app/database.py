@@ -1,6 +1,7 @@
 """SQLAlchemy engine and session setup compatible with SQLite and Neon PostgreSQL."""
 
 from collections.abc import Generator
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from sqlalchemy import create_engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
@@ -8,13 +9,34 @@ from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 from app.config import get_settings
 
 
+def _is_neon_hostname(hostname: str | None) -> bool:
+    """Return True if hostname targets a Neon PostgreSQL endpoint."""
+    if not hostname:
+        return False
+    host = hostname.lower().rstrip(".")
+    return host == "neon.tech" or host.endswith(".neon.tech")
+
+
 def normalize_database_url(database_url: str) -> str:
-    """Normalize PostgreSQL URLs to use SQLAlchemy's psycopg (v3) dialect."""
+    """Normalize PostgreSQL URLs to psycopg (v3) and enforce sslmode=require on Neon if absent."""
     url = database_url.strip()
     if url.startswith("postgres://"):
-        return "postgresql+psycopg://" + url[len("postgres://") :]
-    if url.startswith("postgresql://"):
-        return "postgresql+psycopg://" + url[len("postgresql://") :]
+        url = "postgresql+psycopg://" + url[len("postgres://") :]
+    elif url.startswith("postgresql://"):
+        url = "postgresql+psycopg://" + url[len("postgresql://") :]
+
+    if url.startswith("sqlite"):
+        return url
+
+    parts = urlsplit(url)
+    if _is_neon_hostname(parts.hostname):
+        query_params = parse_qsl(parts.query, keep_blank_values=True)
+        has_sslmode = any(key.lower() == "sslmode" for key, _ in query_params)
+        if not has_sslmode:
+            query_params.append(("sslmode", "require"))
+            return urlunsplit(
+                (parts.scheme, parts.netloc, parts.path, urlencode(query_params), parts.fragment)
+            )
     return url
 
 

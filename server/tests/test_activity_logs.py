@@ -81,3 +81,19 @@ def test_activity_log_validation(client: TestClient):
         json={"name": " ", "duration": 20, "calories": 100},
     )
     assert blank_name.status_code == 422
+
+
+def test_activity_log_postgresql_int32_boundaries_and_invalid_ids(client: TestClient):
+    headers, _ = register_and_get_headers(client)
+
+    assert client.get("/api/activity-logs/2147483647", headers=headers).status_code == 404
+
+    for bad_id in ("0", "-1", "2147483648", "99999999999999999999", "²"):
+        assert client.get(f"/api/activity-logs/{bad_id}", headers=headers).status_code == 404
+        assert (
+            client.put(
+                f"/api/activity-logs/{bad_id}", headers=headers, json={"duration": 15}
+            ).status_code
+            == 404
+        )
+        assert client.delete(f"/api/activity-logs/{bad_id}", headers=headers).status_code == 404

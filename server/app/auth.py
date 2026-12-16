@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.database import get_db
 from app.models import User
+from app.utils import is_valid_pg_int32
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -77,6 +78,8 @@ def get_current_user(
         )
         user_id_raw = payload.get("sub")
         user_id = int(user_id_raw)
+        if not is_valid_pg_int32(user_id):
+            raise ValueError("User ID out of valid integer range")
     except (jwt.PyJWTError, TypeError, ValueError) as exc:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

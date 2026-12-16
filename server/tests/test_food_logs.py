@@ -1,6 +1,7 @@
 """Tests for Food Logs CRUD endpoints and user ownership isolation."""
 
 from fastapi.testclient import TestClient
+from sqlalchemy.orm import Session
 
 from tests.conftest import register_and_get_headers
 
@@ -108,3 +109,34 @@ def test_food_log_validation(client: TestClient):
         json={"name": "   ", "calories": 100, "mealType": "snack"},
     )
     assert blank_name.status_code == 422
+
+
+def test_food_log_postgresql_int32_boundaries_and_invalid_ids(client: TestClient, monkeypatch):
+    headers, _ = register_and_get_headers(client)
+
+    # Max PostgreSQL signed 32-bit int is valid to query and cleanly returns 404
+    assert client.get("/api/food-logs/2147483647", headers=headers).status_code == 404
+
+    # Out-of-range numeric IDs must fail with 404 BEFORE querying the database
+    orig_scalar = Session.scalar
+    scalar_calls = {"count": 0}
+
+    def spy_scalar(self, statement, *args, **kwargs):
+        if "food_logs" in str(statement):
+            scalar_calls["count"] += 1
+        return orig_scalar(self, statement, *args, **kwargs)
+
+    monkeypatch.setattr(Session, "scalar", spy_scalar)
+
+    for bad_id in ("0", "2147483648", "99999999999999999999"):
+        assert client.get(f"/api/food-logs/{bad_id}", headers=headers).status_code == 404
+        assert (
+            client.put(f"/api/food-logs/{bad_id}", headers=headers, json={"calories": 120}).status_code
+            == 404
+        )
+        assert client.delete(f"/api/food-logs/{bad_id}", headers=headers).status_code == 404
+
+    assert scalar_calls["count"] == 0
+
+    for non_pk_id in ("-5", "²"):
+        assert client.get(f"/api/food-logs/{non_pk_id}", headers=headers).status_code == 404
