@@ -3,7 +3,7 @@
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import DateTime, Float, ForeignKey, Integer, String
+from sqlalchemy import DateTime, Float, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -39,6 +39,9 @@ class User(Base):
     goal: Mapped[str | None] = mapped_column(String(20), nullable=True)
     daily_calorie_intake: Mapped[int | None] = mapped_column(Integer, default=2000, nullable=True)
     daily_calorie_burn: Mapped[int | None] = mapped_column(Integer, default=400, nullable=True)
+    daily_protein_target: Mapped[int | None] = mapped_column(Integer, nullable=True, default=None)
+    daily_carbs_target: Mapped[int | None] = mapped_column(Integer, nullable=True, default=None)
+    daily_fat_target: Mapped[int | None] = mapped_column(Integer, nullable=True, default=None)
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(
@@ -50,6 +53,9 @@ class User(Base):
     )
     activity_logs: Mapped[list["ActivityLog"]] = relationship(
         "ActivityLog", back_populates="user", cascade="all, delete-orphan"
+    )
+    coach_threads: Mapped[list["CoachThread"]] = relationship(
+        "CoachThread", back_populates="user", cascade="all, delete-orphan"
     )
 
 
@@ -69,6 +75,9 @@ class FoodLog(Base):
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     meal_type: Mapped[str] = mapped_column(String(50), nullable=False)
     calories: Mapped[int] = mapped_column(Integer, nullable=False)
+    protein: Mapped[float | None] = mapped_column(Float, nullable=True, default=None)
+    carbs: Mapped[float | None] = mapped_column(Float, nullable=True, default=None)
+    fat: Mapped[float | None] = mapped_column(Float, nullable=True, default=None)
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(
@@ -101,3 +110,55 @@ class ActivityLog(Base):
     )
 
     user: Mapped["User"] = relationship("User", back_populates="activity_logs")
+
+
+class CoachThread(Base):
+    """Persistent conversational AI coach thread scoped strictly to one user."""
+
+    __tablename__ = "coach_threads"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    document_id: Mapped[str] = mapped_column(
+        String(36), unique=True, nullable=False, default=new_document_id, index=True
+    )
+    user_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    title: Mapped[str] = mapped_column(String(120), nullable=False, default="New Coaching Session")
+
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False
+    )
+
+    user: Mapped["User"] = relationship("User", back_populates="coach_threads")
+    messages: Mapped[list["CoachMessage"]] = relationship(
+        "CoachMessage",
+        back_populates="thread",
+        cascade="all, delete-orphan",
+        order_by="CoachMessage.id",
+    )
+
+
+class CoachMessage(Base):
+    """Single message turn inside a user's AI coach conversation thread."""
+
+    __tablename__ = "coach_messages"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    document_id: Mapped[str] = mapped_column(
+        String(36), unique=True, nullable=False, default=new_document_id, index=True
+    )
+    thread_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("coach_threads.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    user_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    role: Mapped[str] = mapped_column(String(20), nullable=False)
+    intent: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+    thread: Mapped["CoachThread"] = relationship("CoachThread", back_populates="messages")

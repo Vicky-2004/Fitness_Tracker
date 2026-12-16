@@ -1,70 +1,110 @@
 import {
   ActivityIcon,
+  BarChart3Icon,
+  BotIcon,
+  DumbbellIcon,
   HomeIcon,
+  LogOutIcon,
   MoonIcon,
-  PersonStanding,
+  SettingsIcon,
   SunIcon,
   UserIcon,
   UtensilsIcon,
 } from "lucide-react";
-import { useTheme } from "../context/ThemeContext";
 import { NavLink } from "react-router-dom";
+import { useAppContext } from "../context/AppContext";
+import { useTheme } from "../context/ThemeContext";
 
 const Sidebar = () => {
   const navItems = [
-    { path: "/", label: "Home", icon: HomeIcon },
-    { path: "/food", label: "Food", icon: UtensilsIcon },
-    { path: "/activity", label: "Activity", icon: ActivityIcon },
+    { path: "/", label: "Dashboard", icon: HomeIcon },
+    { path: "/food", label: "Food Log", icon: UtensilsIcon },
+    { path: "/activity", label: "Activity Log", icon: ActivityIcon },
+    { path: "/coach", label: "Coach", icon: BotIcon },
+    { path: "/analyst", label: "Analyst", icon: BarChart3Icon },
     { path: "/profile", label: "Profile", icon: UserIcon },
   ];
 
   const { theme, toggleTheme } = useTheme();
+  const { logout } = useAppContext();
 
   return (
-    <nav className="hidden lg:flex flex-col w-64 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 p-6 transition-colors duration-200">
-      
-      {/* Logo */}
-      <div className="flex items-center gap-3 mb-8">
-        <div className="size-10 rounded-xl bg-emerald-500 flex items-center justify-center">
-          <PersonStanding className="size-7 text-white" />
+    <aside className="hidden lg:flex flex-col w-60 xl:w-64 shrink-0 min-h-screen bg-gradient-to-b from-[#590907] via-[#4C0807] to-[#3D0808] text-[#F8F1E5] px-4 py-6 border-r border-[#3D0808] transition-colors duration-200">
+      {/* Brand Header */}
+      <div className="flex items-center gap-3 mb-8 px-2">
+        <div className="size-9 rounded-xl bg-white/15 border border-white/15 flex items-center justify-center shrink-0">
+          <DumbbellIcon className="size-5 text-[#FFF9F2]" />
         </div>
-        <h1 className="text-xl font-bold text-slate-900 dark:text-white">
-          FitTrack
-        </h1>
+        <div>
+          <h1 className="text-lg font-bold tracking-tight text-white leading-none">
+            FitTrack
+          </h1>
+          <p className="text-[11px] text-[#E6CBC8] mt-1">
+            Track · Improve · Achieve
+          </p>
+        </div>
       </div>
 
-      {/* Navigation */}
-      <div className="flex flex-col gap-2">
+      {/* Navigation Links */}
+      <nav className="flex flex-col gap-1" aria-label="Main navigation">
         {navItems.map((item) => (
           <NavLink
             key={item.path}
             to={item.path}
-            end={item.path === "/"}   // 🔥 important for home active fix
+            end={item.path === "/"}
             className={({ isActive }) =>
-              `flex items-center gap-3 px-4 py-2.5 rounded-lg border-l-4 transition-all duration-200 ${
+              `flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm transition-all duration-200 ${
                 isActive
-                  ? "bg-emerald-50 dark:bg-emerald-900/10 text-emerald-600 dark:text-emerald-400 font-medium border-emerald-500"
-                  : "text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-slate-700 dark:hover:text-slate-200 border-transparent"
+                  ? "bg-white/18 text-white font-semibold shadow-xs ring-1 ring-white/15"
+                  : "text-[#E6CBC8] hover:bg-white/10 hover:text-white font-medium"
               }`
             }
           >
-            <item.icon className="size-5" />
-            <span className="text-base">{item.label}</span>
+            <item.icon className="size-4.5 shrink-0" />
+            <span>{item.label}</span>
           </NavLink>
         ))}
-      </div>
+      </nav>
 
-      {/* Theme Toggle */}
-      <div className="mt-auto pt-6 border-t border-slate-100 dark:border-slate-800">
+      {/* Bottom Settings, Theme & Logout */}
+      <div className="mt-auto pt-5 border-t border-white/15 space-y-1">
+        <NavLink
+          to="/profile"
+          className={({ isActive }) =>
+            `flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm transition-colors duration-200 ${
+              isActive
+                ? "bg-white/14 text-white font-semibold"
+                : "text-[#E6CBC8] hover:bg-white/10 hover:text-white font-medium"
+            }`
+          }
+        >
+          <SettingsIcon className="size-4.5 shrink-0" />
+          <span>Settings</span>
+        </NavLink>
+
         <button
-        onClick={toggleTheme} 
-        className="flex items-center gap-3 px-4 py-2.5 w-full text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 hover:bg-slate-700 dark:hover:text-slate-200 rounded-lg transition-colors duration-200 cursor-pointer">
-          {theme === 'light' ? <MoonIcon className="size-5" /> :<SunIcon className="size-5" />}
-          <span>{theme === 'light' ? 'Dark Mode' : 'Light Mode'}</span>
+          type="button"
+          onClick={toggleTheme}
+          className="flex items-center gap-3 px-3.5 py-2.5 w-full text-sm text-[#E6CBC8] hover:bg-white/10 hover:text-white rounded-xl transition-colors duration-200 cursor-pointer font-medium"
+        >
+          {theme === "light" ? (
+            <MoonIcon className="size-4.5 shrink-0" />
+          ) : (
+            <SunIcon className="size-4.5 shrink-0 text-[#FBBF24]" />
+          )}
+          <span>{theme === "light" ? "Dark Mode" : "Light Mode"}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={logout}
+          className="flex items-center gap-3 px-3.5 py-2.5 w-full text-sm font-medium text-[#FFF9F2] hover:bg-white/12 rounded-xl transition-colors duration-200 cursor-pointer"
+        >
+          <LogOutIcon className="size-4.5 shrink-0" />
+          <span>Logout</span>
         </button>
       </div>
-
-    </nav>
+    </aside>
   );
 };
 

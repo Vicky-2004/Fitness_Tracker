@@ -3,7 +3,7 @@
 from collections.abc import Generator
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from app.config import get_settings
@@ -77,3 +77,40 @@ def get_db() -> Generator[Session, None, None]:
         yield db
     finally:
         db.close()
+
+
+_SCHEMA_COLUMN_UPGRADES: tuple[tuple[str, str, str, str], ...] = (
+    ("users", "daily_protein_target", "INTEGER", "INTEGER"),
+    ("users", "daily_carbs_target", "INTEGER", "INTEGER"),
+    ("users", "daily_fat_target", "INTEGER", "INTEGER"),
+    ("food_logs", "protein", "DOUBLE PRECISION", "REAL"),
+    ("food_logs", "carbs", "DOUBLE PRECISION", "REAL"),
+    ("food_logs", "fat", "DOUBLE PRECISION", "REAL"),
+)
+
+
+def ensure_schema_columns(target_engine) -> None:
+    """Idempotently add newly introduced nullable columns on existing tables (SQLite/PostgreSQL)."""
+    inspector = inspect(target_engine)
+    existing_tables = set(inspector.get_table_names())
+    is_postgres = target_engine.dialect.name == "postgresql"
+
+    statements: list[str] = []
+    for table_name, column_name, pg_type, sqlite_type in _SCHEMA_COLUMN_UPGRADES:
+        if table_name not in existing_tables:
+            continue
+        existing_cols = {col["name"] for col in inspector.get_columns(table_name)}
+        if column_name in existing_cols:
+            continue
+        col_type = pg_type if is_postgres else sqlite_type
+        if_not_exists = "IF NOT EXISTS " if is_postgres else ""
+        statements.append(
+            f"ALTER TABLE {table_name} ADD COLUMN {if_not_exists}{column_name} {col_type}"
+        )
+
+    if not statements:
+        return
+
+    with target_engine.begin() as conn:
+        for stmt in statements:
+            conn.execute(text(stmt))

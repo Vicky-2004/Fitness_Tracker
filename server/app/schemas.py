@@ -1,12 +1,55 @@
 """Pydantic request and response schemas for the FitTrack API."""
 
 from datetime import datetime, timezone
+import math
 from typing import Literal, Optional
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 GoalType = Literal["lose", "maintain", "gain"]
 MealType = Literal["breakfast", "lunch", "dinner", "snack"]
+CoachRole = Literal["user", "assistant"]
+CoachIntent = Literal["nutrition", "exercise", "progress", "general"]
+
+_MACRO_RATIOS_BY_GOAL: dict[str, tuple[float, float, float]] = {
+    "lose": (0.30, 0.40, 0.30),
+    "maintain": (0.25, 0.45, 0.30),
+    "gain": (0.25, 0.50, 0.25),
+}
+
+
+def compute_macro_targets(
+    daily_calorie_intake: Optional[int], goal: Optional[str]
+) -> dict[str, int]:
+    """Derive daily protein, carbs, and fat gram targets from calorie target and goal."""
+    calories = daily_calorie_intake if daily_calorie_intake and daily_calorie_intake > 0 else 2000
+    protein_pct, carbs_pct, fat_pct = _MACRO_RATIOS_BY_GOAL.get(
+        (goal or "maintain").strip().lower(), _MACRO_RATIOS_BY_GOAL["maintain"]
+    )
+    return {
+        "protein": max(1, round((calories * protein_pct) / 4)),
+        "carbs": max(1, round((calories * carbs_pct) / 4)),
+        "fat": max(1, round((calories * fat_pct) / 9)),
+    }
+
+
+def resolve_user_macro_targets(user) -> dict[str, int]:
+    """Return custom macro targets when configured, falling back to goal-based defaults."""
+    defaults = compute_macro_targets(user.daily_calorie_intake, user.goal)
+    return {
+        "protein": user.daily_protein_target if user.daily_protein_target is not None else defaults["protein"],
+        "carbs": user.daily_carbs_target if user.daily_carbs_target is not None else defaults["carbs"],
+        "fat": user.daily_fat_target if user.daily_fat_target is not None else defaults["fat"],
+    }
+
+
+def _round_optional_macro(value: Optional[float]) -> Optional[float]:
+    """Validate finite non-negative macro grams and normalize to one decimal place."""
+    if value is None:
+        return None
+    if not math.isfinite(value):
+        raise ValueError("Macro value must be a finite number")
+    return round(float(value), 1)
 
 
 def format_utc_iso(dt: datetime) -> str:
@@ -82,11 +125,15 @@ class UserResponse(BaseModel):
     goal: Optional[GoalType] = None
     dailyCalorieIntake: Optional[int] = 2000
     dailyCalorieBurn: Optional[int] = 400
+    dailyProteinTarget: int = 125
+    dailyCarbsTarget: int = 225
+    dailyFatTarget: int = 67
     createdAt: str
     updatedAt: str
 
     @classmethod
     def from_orm_user(cls, user) -> "UserResponse":
+        macro_targets = resolve_user_macro_targets(user)
         return cls(
             id=user.id,
             documentId=user.document_id,
@@ -98,6 +145,9 @@ class UserResponse(BaseModel):
             goal=user.goal,
             dailyCalorieIntake=user.daily_calorie_intake,
             dailyCalorieBurn=user.daily_calorie_burn,
+            dailyProteinTarget=macro_targets["protein"],
+            dailyCarbsTarget=macro_targets["carbs"],
+            dailyFatTarget=macro_targets["fat"],
             createdAt=format_utc_iso(user.created_at),
             updatedAt=format_utc_iso(user.updated_at),
         )
@@ -134,6 +184,24 @@ class UserProfileUpdate(BaseModel):
         ge=50,
         le=5000,
     )
+    dailyProteinTarget: Optional[int] = Field(
+        default=None,
+        validation_alias=AliasChoices("dailyProteinTarget", "daily_protein_target"),
+        ge=1,
+        le=2000,
+    )
+    dailyCarbsTarget: Optional[int] = Field(
+        default=None,
+        validation_alias=AliasChoices("dailyCarbsTarget", "daily_carbs_target"),
+        ge=1,
+        le=2000,
+    )
+    dailyFatTarget: Optional[int] = Field(
+        default=None,
+        validation_alias=AliasChoices("dailyFatTarget", "daily_fat_target"),
+        ge=1,
+        le=2000,
+    )
 
     @field_validator("username")
     @classmethod
@@ -167,6 +235,9 @@ class FoodLogCreate(BaseModel):
     name: str = Field(..., min_length=1, max_length=255)
     calories: int = Field(..., ge=1, le=20000)
     mealType: MealType = Field(..., validation_alias=AliasChoices("mealType", "meal_type"))
+    protein: Optional[float] = Field(default=None, ge=0, le=2000, allow_inf_nan=False)
+    carbs: Optional[float] = Field(default=None, ge=0, le=2000, allow_inf_nan=False)
+    fat: Optional[float] = Field(default=None, ge=0, le=2000, allow_inf_nan=False)
 
     @field_validator("name")
     @classmethod
@@ -183,6 +254,11 @@ class FoodLogCreate(BaseModel):
             return value.strip().lower()
         return value
 
+    @field_validator("protein", "carbs", "fat")
+    @classmethod
+    def normalize_macros(cls, value: Optional[float]) -> Optional[float]:
+        return _round_optional_macro(value)
+
 
 class FoodLogUpdate(BaseModel):
     """Payload for updating an existing food log entry."""
@@ -192,6 +268,9 @@ class FoodLogUpdate(BaseModel):
     mealType: Optional[MealType] = Field(
         default=None, validation_alias=AliasChoices("mealType", "meal_type")
     )
+    protein: Optional[float] = Field(default=None, ge=0, le=2000, allow_inf_nan=False)
+    carbs: Optional[float] = Field(default=None, ge=0, le=2000, allow_inf_nan=False)
+    fat: Optional[float] = Field(default=None, ge=0, le=2000, allow_inf_nan=False)
 
     @field_validator("name")
     @classmethod
@@ -210,6 +289,11 @@ class FoodLogUpdate(BaseModel):
             return value.strip().lower()
         return value
 
+    @field_validator("protein", "carbs", "fat")
+    @classmethod
+    def normalize_macros(cls, value: Optional[float]) -> Optional[float]:
+        return _round_optional_macro(value)
+
 
 class FoodLogResponse(BaseModel):
     """Serialized food log returned to the React frontend."""
@@ -219,6 +303,9 @@ class FoodLogResponse(BaseModel):
     name: str
     mealType: MealType
     calories: int
+    protein: Optional[float] = None
+    carbs: Optional[float] = None
+    fat: Optional[float] = None
     date: str
     createdAt: str
     updatedAt: str
@@ -231,6 +318,9 @@ class FoodLogResponse(BaseModel):
             name=entry.name,
             mealType=entry.meal_type,
             calories=entry.calories,
+            protein=round(float(entry.protein), 1) if entry.protein is not None else None,
+            carbs=round(float(entry.carbs), 1) if entry.carbs is not None else None,
+            fat=round(float(entry.fat), 1) if entry.fat is not None else None,
             date=format_utc_date(entry.created_at),
             createdAt=format_utc_iso(entry.created_at),
             updatedAt=format_utc_iso(entry.updated_at),
@@ -308,10 +398,13 @@ class ActivityLogResponse(BaseModel):
 
 
 class FoodAnalysisData(BaseModel):
-    """Structured result returned by Gemini 2.5 Flash for a food image."""
+    """Structured nutritional result returned by Gemini 2.5 Flash for a food image."""
 
     name: str
     calories: int
+    protein: Optional[float] = None
+    carbs: Optional[float] = None
+    fat: Optional[float] = None
 
 
 class ImageAnalysisResponse(BaseModel):
@@ -319,3 +412,189 @@ class ImageAnalysisResponse(BaseModel):
 
     success: bool = True
     result: FoodAnalysisData
+
+
+# -------------------------
+# AI Fitness Coach
+# -------------------------
+
+
+class CoachChatRequest(BaseModel):
+    """Payload for sending a conversational message to the Personal Fitness Coach."""
+
+    message: str = Field(..., min_length=1, max_length=2000)
+    threadId: Optional[str] = Field(
+        default=None,
+        validation_alias=AliasChoices("threadId", "thread_id"),
+        max_length=64,
+    )
+
+    @field_validator("message")
+    @classmethod
+    def clean_message(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Message cannot be blank")
+        return cleaned
+
+    @field_validator("threadId")
+    @classmethod
+    def clean_thread_id(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        return cleaned or None
+
+
+class CoachMessageResponse(BaseModel):
+    """Serialized coaching message returned to the frontend."""
+
+    id: int
+    documentId: str
+    threadId: str
+    role: CoachRole
+    intent: Optional[str] = None
+    content: str
+    createdAt: str
+
+    @classmethod
+    def from_orm_message(cls, message, thread_document_id: str) -> "CoachMessageResponse":
+        return cls(
+            id=message.id,
+            documentId=message.document_id,
+            threadId=thread_document_id,
+            role=message.role,
+            intent=message.intent,
+            content=message.content,
+            createdAt=format_utc_iso(message.created_at),
+        )
+
+
+class CoachThreadSummary(BaseModel):
+    """Summary metadata for a user's coaching conversation thread."""
+
+    id: int
+    documentId: str
+    title: str
+    messageCount: int
+    lastMessagePreview: Optional[str] = None
+    createdAt: str
+    updatedAt: str
+
+
+class CoachThreadDetailResponse(BaseModel):
+    """Single conversation thread with full message history."""
+
+    thread: CoachThreadSummary
+    messages: list[CoachMessageResponse]
+
+
+class CoachContextSnapshot(BaseModel):
+    """Sanitized snapshot of the user data used to ground coaching advice."""
+
+    goal: Optional[str] = None
+    dailyCalorieIntake: int
+    dailyCalorieBurn: int
+    dailyProteinTarget: int
+    dailyCarbsTarget: int
+    dailyFatTarget: int
+    todayCaloriesIn: int
+    todayCaloriesOut: int
+    todayProtein: float
+    todayCarbs: float
+    todayFat: float
+    todayActiveMinutes: int
+    foodLogsCount: int
+    activityLogsCount: int
+    hasCompleteProfile: bool
+
+
+class CoachChatResponse(BaseModel):
+    """Response payload returned after a Personal Fitness Coach turn."""
+
+    thread: CoachThreadSummary
+    userMessage: CoachMessageResponse
+    assistantMessage: CoachMessageResponse
+    intent: CoachIntent
+    contextSummary: CoachContextSnapshot
+
+
+# -------------------------
+# Weekly Fitness Analyst
+# -------------------------
+
+
+class WeeklyDayBreakdown(BaseModel):
+    """Daily aggregated nutrition, macro, and activity metrics for one day."""
+
+    date: str
+    dayLabel: str
+    caloriesConsumed: int
+    caloriesBurned: int
+    netCalories: int
+    protein: float
+    carbs: float
+    fat: float
+    activeMinutes: int
+    foodEntriesCount: int
+    activityEntriesCount: int
+    macroEntriesCount: int
+
+
+class WeeklyMetricsSummary(BaseModel):
+    """Aggregated 7-day fitness, nutrition, macro, and consistency metrics."""
+
+    startDate: str
+    endDate: str
+    daysAnalyzed: int
+    goal: Optional[str] = None
+    dailyCalorieIntakeTarget: int
+    dailyCalorieBurnTarget: int
+    dailyProteinTarget: int
+    dailyCarbsTarget: int
+    dailyFatTarget: int
+    totalCaloriesConsumed: int
+    totalCaloriesBurned: int
+    totalActivityMinutes: int
+    totalFoodEntries: int
+    totalActivityEntries: int
+    avgCaloriesConsumed: float
+    avgCaloriesBurned: float
+    avgActiveDayCaloriesBurned: float
+    avgProtein: float
+    avgCarbs: float
+    avgFat: float
+    calorieTargetPct: int
+    burnTargetPct: int
+    proteinTargetPct: int
+    carbsTargetPct: int
+    fatTargetPct: int
+    daysTrackedFood: int
+    daysTrackedActivity: int
+    daysWithAnyLog: int
+    daysWithMacroData: int
+    legacyEntriesWithoutMacros: int
+    consistencyScore: int
+    missingLogDays: list[str]
+    missingFoodDays: list[str]
+    missingActivityDays: list[str]
+    hasCompleteProfile: bool
+    dailyBreakdown: list[WeeklyDayBreakdown]
+
+
+class WeeklyInsightsData(BaseModel):
+    """AI-generated weekly observations and actionable fitness recommendations."""
+
+    summary: str
+    nutritionInsights: list[str]
+    activityInsights: list[str]
+    progressObservations: list[str]
+    recommendations: list[str]
+    aiGenerated: bool = True
+
+
+class WeeklyAnalysisResponse(BaseModel):
+    """Response returned by the authenticated Weekly Fitness Analyst endpoint."""
+
+    metrics: WeeklyMetricsSummary
+    insights: Optional[WeeklyInsightsData] = None

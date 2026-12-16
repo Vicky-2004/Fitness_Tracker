@@ -3,112 +3,127 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* Global Font */
+/* ============================= */
+/* FitTrack Design Tokens */
+/* ============================= */
+
+:root {
+  --ft-burgundy: #590907;
+  --ft-burgundy-dark: #3D0808;
+  --ft-cream: #F8F1E5;
+  --ft-pearl: #FFF9F2;
+  --ft-charcoal: #29231F;
+  --ft-charcoal-muted: #6E6259;
+  --ft-sage: #3D9A6B;
+  --ft-sage-muted: #DCE8DC;
+  --ft-peach: #F5D9CB;
+  --ft-orange: #D97724;
+  --ft-sand-orange: #F7E5CF;
+  --ft-rose: #EAD0D0;
+  --ft-border: #EFE3D5;
+  --ft-input-border: #E5D6C3;
+}
+
+.dark {
+  --ft-cream: #161110;
+  --ft-pearl: #231B18;
+  --ft-charcoal: #F8F1E5;
+  --ft-charcoal-muted: #B9ADA2;
+  --ft-sage-muted: #1A2E23;
+  --ft-peach: #2E1F19;
+  --ft-sand-orange: #302216;
+  --ft-rose: #2E1C1E;
+  --ft-border: #3A2D28;
+  --ft-input-border: #44352F;
+}
+
+/* Global Typography */
 * {
   font-family: "Rethink Sans", sans-serif;
 }
 
-/* Body Background */
 body {
-  @apply bg-slate-50 dark:bg-slate-950 transition-colors duration-200 dark:text-white;
+  @apply bg-[#F8F1E5] dark:bg-[#161110] text-[#29231F] dark:text-[#F8F1E5] antialiased transition-colors duration-200;
 }
 
 /* ============================= */
-/* Shared Page Styles */
+/* Shared Surfaces & Accent Cards */
 /* ============================= */
 
-.page-container {
-  @apply min-h-screen bg-slate-50 dark:bg-slate-950 pb-24 transition-colors duration-200;
+.page-container,
+.dashboard-ivory-page {
+  @apply min-h-screen bg-[#F8F1E5] dark:bg-[#161110] text-[#29231F] dark:text-[#F8F1E5] pb-24 lg:pb-10 transition-colors duration-200 overflow-x-hidden;
 }
 
-.page-header {
-  @apply bg-white dark:bg-slate-900 border-b border-slate-100 dark:border-slate-800 p-6 pt-12 transition-colors duration-200;
+.dashboard-pearl-card,
+.ft-card {
+  @apply bg-[#FFF9F2] dark:bg-[#231B18] border border-[#EFE3D5] dark:border-[#3A2D28] rounded-2xl shadow-[0_4px_20px_rgba(41,35,31,0.04)] transition-colors duration-200;
 }
 
-.layout-container {
-  @apply min-h-screen lg:max-h-screen lg:flex bg-white dark:bg-slate-950 transition-colors duration-200;
+.ft-kpi-peach {
+  @apply bg-[#F5D9CB]/65 dark:bg-[#2E1F19] border border-[#E9C3B0]/80 dark:border-[#4A3027] rounded-2xl shadow-[0_4px_16px_rgba(89,9,7,0.04)] transition-colors duration-200;
 }
 
-.page-content-grid {
-  @apply p-4 lg:p-6 space-y-4 lg:grid lg:grid-cols-2 lg:gap-6;
+.ft-kpi-sage {
+  @apply bg-[#DCE8DC]/75 dark:bg-[#1A2E23] border border-[#BFD6BF]/80 dark:border-[#2B4B39] rounded-2xl shadow-[0_4px_16px_rgba(61,154,107,0.04)] transition-colors duration-200;
+}
+
+.ft-kpi-orange {
+  @apply bg-[#F7E5CF]/75 dark:bg-[#302216] border border-[#EAD0B0]/80 dark:border-[#4E3621] rounded-2xl shadow-[0_4px_16px_rgba(217,119,36,0.04)] transition-colors duration-200;
+}
+
+.ft-kpi-rose {
+  @apply bg-[#EAD0D0]/65 dark:bg-[#2E1C1E] border border-[#DFBABA]/80 dark:border-[#4C2D30] rounded-2xl shadow-[0_4px_16px_rgba(89,9,7,0.04)] transition-colors duration-200;
 }
 
 /* ============================= */
-/* Login Page */
+/* Auth & Onboarding Containers */
 /* ============================= */
 
 .login-page-container {
-  @apply flex items-center justify-center w-full h-screen px-4 bg-white dark:bg-slate-950 transition-colors duration-200;
+  @apply relative flex items-center justify-center w-full min-h-screen px-4 py-8 bg-[#F8F1E5] dark:bg-[#161110] transition-colors duration-200 overflow-hidden;
 }
 
 .login-form {
-  @apply flex w-full flex-col max-w-80;
+  @apply flex w-full flex-col;
 }
 
 .login-input {
-  @apply pl-10 rounded-md ring ring-gray-200 dark:ring-slate-700 bg-white dark:bg-slate-900 text-gray-900 dark:text-white focus:ring-2 focus:ring-green-600 dark:focus:ring-blue-600 outline-none p-2.5 w-full transition-all duration-200;
+  @apply pl-10 rounded-xl border border-[#E5D6C3] dark:border-[#44352F] bg-[#FFF9F2] dark:bg-[#1B1412] text-[#29231F] dark:text-[#F8F1E5] placeholder-[#8C7B6E] dark:placeholder-[#8F8175] focus:outline-none focus:ring-2 focus:ring-[#590907] dark:focus:ring-[#C85A50] focus:border-transparent p-3 w-full text-sm transition-all duration-200;
 }
 
 .login-button {
-  @apply mt-6 py-2.5 w-full rounded-md bg-blue-600 text-white transition hover:bg-blue-700 disabled:opacity-60 text-sm;
+  @apply mt-6 py-3 w-full rounded-xl bg-[#590907] text-white font-semibold transition hover:bg-[#3D0808] disabled:opacity-60 text-sm cursor-pointer shadow-sm;
 }
-
-/* ============================= */
-/* Dashboard Page */
-/* ============================= */
-
-.dashboard-header {
-  @apply bg-gradient-to-br from-emerald-500 to-emerald-600 text-white p-6 pt-12 pb-20 rounded-b-3xl;
-}
-
-.dashboard-grid {
-  @apply px-4 -mt-10 space-y-4 lg:grid lg:grid-cols-2 lg:gap-4 lg:px-6 lg:max-w-4xl lg:mx-auto;
-}
-
-.dashboard-card-grid {
-  @apply grid grid-cols-2 gap-4 lg:col-span-2;
-}
-
-/* ============================= */
-/* Profile Page */
-/* ============================= */
-
-.profile-content {
-  @apply p-4 lg:p-6 space-y-4 lg:grid grid-cols-2 gap-6;
-}
-
-.profile-info-row {
-  @apply flex items-center gap-4 p-3 bg-slate-50 dark:bg-slate-800 rounded-lg transition-colors duration-200;
-}
-
-/* ============================= */
-/* Food Log Page */
-/* ============================= */
-
-.food-entry-item {
-  @apply flex items-center justify-between p-3 bg-slate-50 dark:bg-slate-800 rounded-xl transition-colors duration-200;
-}
-
-/* ============================= */
-/* Activity Log Page */
-/* ============================= */
-
-.activity-entry-item {
-  @apply flex items-center justify-between p-4 bg-slate-50 dark:bg-slate-800 rounded-xl transition-colors duration-200;
-}
-
-/* ============================= */
-/* Onboarding Page */
-/* ============================= */
 
 .onboarding-container {
-  @apply min-h-screen bg-gradient-to-b from-emerald-50 to-white dark:from-slate-900 dark:to-slate-950 flex flex-col transition-colors duration-200;
+  @apply relative min-h-screen bg-[#F8F1E5] dark:bg-[#161110] text-[#29231F] dark:text-[#F8F1E5] flex flex-col transition-colors duration-200 overflow-x-hidden;
 }
 
 .onboarding-wrapper {
-  @apply w-full lg:max-w-5xl mx-auto;
+  @apply w-full max-w-3xl mx-auto;
 }
 
 .onboarding-option-btn {
-  @apply w-full p-3 pl-5 rounded-xl border text-left border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:border-slate-300 dark:hover:border-slate-600 transition-all duration-200 cursor-pointer;
+  @apply w-full p-4 rounded-xl border text-left border-[#E5D6C3] dark:border-[#44352F] bg-[#FFF9F2] dark:bg-[#1B1412] hover:border-[#590907]/60 dark:hover:border-[#C85A50] transition-all duration-200 cursor-pointer;
+}
+
+/* ============================= */
+/* Shared List Rows */
+/* ============================= */
+
+.profile-content {
+  @apply max-w-6xl mx-auto px-4 sm:px-6 py-5 space-y-5;
+}
+
+.profile-info-row {
+  @apply flex items-center justify-between gap-4 px-4 py-3 bg-[#F8F1E5]/75 dark:bg-[#1B1412] border border-[#EFE3D5] dark:border-[#3A2D28] rounded-xl transition-colors duration-200;
+}
+
+.food-entry-item {
+  @apply flex items-center justify-between p-3.5 bg-[#F8F1E5]/75 dark:bg-[#1B1412] border border-[#EFE3D5] dark:border-[#3A2D28] rounded-xl transition-colors duration-200;
+}
+
+.activity-entry-item {
+  @apply flex items-center justify-between p-3.5 bg-[#F8F1E5]/75 dark:bg-[#1B1412] border border-[#EFE3D5] dark:border-[#3A2D28] rounded-xl transition-colors duration-200;
 }

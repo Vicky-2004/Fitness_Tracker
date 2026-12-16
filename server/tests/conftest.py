@@ -17,7 +17,10 @@ from fastapi.testclient import TestClient
 from app.config import get_settings
 from app.database import Base, engine
 from app.main import app
+from app.routers.analyst import reset_analyst_rate_limiter
+from app.routers.coach import reset_coach_rate_limiter
 from app.routers.image_analysis import reset_food_snap_rate_limiter
+from app.services.coach_service import reset_coach_checkpointer
 
 
 @pytest.fixture(autouse=True)
@@ -25,10 +28,16 @@ def reset_database():
     """Recreate all tables and reset rate limiters before each test."""
     get_settings.cache_clear()
     reset_food_snap_rate_limiter()
+    reset_coach_rate_limiter()
+    reset_analyst_rate_limiter()
+    reset_coach_checkpointer()
     Base.metadata.drop_all(bind=engine)
     Base.metadata.create_all(bind=engine)
     yield
     reset_food_snap_rate_limiter()
+    reset_coach_rate_limiter()
+    reset_analyst_rate_limiter()
+    reset_coach_checkpointer()
     Base.metadata.drop_all(bind=engine)
 
 

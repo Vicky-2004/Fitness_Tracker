@@ -11,6 +11,9 @@ export type User = {
     goal?: "lose" | "maintain" | "gain" | null;
     dailyCalorieIntake?: number;
     dailyCalorieBurn?: number;
+    dailyProteinTarget?: number;
+    dailyCarbsTarget?: number;
+    dailyFatTarget?: number;
     createdAt?: string;
 } | null;
 
@@ -48,6 +51,9 @@ export interface FormData {
     name: string;
     calories: number;
     mealType: string;
+    protein?: number | null;
+    carbs?: number | null;
+    fat?: number | null;
 }
 
 // Food Entry
@@ -55,6 +61,9 @@ export interface FoodEntry {
     id: number | string;
     name: string;
     calories: number;
+    protein?: number | null;
+    carbs?: number | null;
+    fat?: number | null;
     mealType: "breakfast" | "lunch" | "dinner" | "snack";
     date: string;
     createdAt?: string;
@@ -70,6 +79,129 @@ export interface ActivityEntry {
     date: string;
     documentId: string;
     createdAt?: string;
+}
+
+// Coach Types
+export type CoachIntent = "nutrition" | "exercise" | "progress" | "general";
+
+export interface CoachMessage {
+    id: number;
+    documentId: string;
+    threadId: string;
+    role: "user" | "assistant";
+    intent?: CoachIntent | string | null;
+    content: string;
+    createdAt: string;
+}
+
+export interface CoachThreadSummary {
+    id: number;
+    documentId: string;
+    title: string;
+    messageCount: number;
+    lastMessagePreview?: string | null;
+    createdAt: string;
+    updatedAt: string;
+}
+
+export interface CoachContextSnapshot {
+    goal?: string | null;
+    dailyCalorieIntake: number;
+    dailyCalorieBurn: number;
+    dailyProteinTarget: number;
+    dailyCarbsTarget: number;
+    dailyFatTarget: number;
+    todayCaloriesIn: number;
+    todayCaloriesOut: number;
+    todayProtein: number;
+    todayCarbs: number;
+    todayFat: number;
+    todayActiveMinutes: number;
+    foodLogsCount: number;
+    activityLogsCount: number;
+    hasCompleteProfile: boolean;
+}
+
+export interface CoachThreadDetailResponse {
+    thread: CoachThreadSummary;
+    messages: CoachMessage[];
+}
+
+export interface CoachChatResponse {
+    thread: CoachThreadSummary;
+    userMessage: CoachMessage;
+    assistantMessage: CoachMessage;
+    intent: CoachIntent;
+    contextSummary: CoachContextSnapshot;
+}
+
+// Weekly Analyst Types
+export interface WeeklyDayBreakdown {
+    date: string;
+    dayLabel: string;
+    caloriesConsumed: number;
+    caloriesBurned: number;
+    netCalories: number;
+    protein: number;
+    carbs: number;
+    fat: number;
+    activeMinutes: number;
+    foodEntriesCount: number;
+    activityEntriesCount: number;
+    macroEntriesCount: number;
+}
+
+export interface WeeklyMetricsSummary {
+    startDate: string;
+    endDate: string;
+    daysAnalyzed: number;
+    goal?: string | null;
+    dailyCalorieIntakeTarget: number;
+    dailyCalorieBurnTarget: number;
+    dailyProteinTarget: number;
+    dailyCarbsTarget: number;
+    dailyFatTarget: number;
+    totalCaloriesConsumed: number;
+    totalCaloriesBurned: number;
+    totalActivityMinutes: number;
+    totalFoodEntries: number;
+    totalActivityEntries: number;
+    avgCaloriesConsumed: number;
+    avgCaloriesBurned: number;
+    avgActiveDayCaloriesBurned: number;
+    avgProtein: number;
+    avgCarbs: number;
+    avgFat: number;
+    calorieTargetPct: number;
+    burnTargetPct: number;
+    proteinTargetPct: number;
+    carbsTargetPct: number;
+    fatTargetPct: number;
+    daysTrackedFood: number;
+    daysTrackedActivity: number;
+    daysWithAnyLog: number;
+    daysWithMacroData: number;
+    legacyEntriesWithoutMacros: number;
+    consistencyScore: number;
+    missingLogDays: string[];
+    missingFoodDays: string[];
+    missingActivityDays: string[];
+    hasCompleteProfile: boolean;
+    dailyBreakdown: WeeklyDayBreakdown[];
+}
+
+export interface WeeklyInsightsData {
+    summary: string;
+    nutritionInsights: string[];
+    activityInsights: string[];
+    progressObservations: string[];
+    recommendations: string[];
+    aiGenerated: boolean;
+}
+
+export interface WeeklyAnalysisResponse {
+    metrics: WeeklyMetricsSummary;
+    insights: WeeklyInsightsData | null;
 }
 
 export type AppContextType = {

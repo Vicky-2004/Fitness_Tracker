@@ -9,8 +9,8 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
 from app.config import Settings, get_settings
-from app.database import Base, SessionLocal, engine
-from app.routers import activity_logs, auth, food_logs, image_analysis, users
+from app.database import Base, SessionLocal, engine, ensure_schema_columns
+from app.routers import activity_logs, analyst, auth, coach, food_logs, image_analysis, users
 
 logger = logging.getLogger(__name__)
 
@@ -38,6 +38,7 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
         active_settings = settings_override or get_settings()
         active_settings.validate_production_settings()
         Base.metadata.create_all(bind=engine)
+        ensure_schema_columns(engine)
         logger.info(
             "FitTrack API startup complete | env=%s | docs_enabled=%s",
             active_settings.app_env,
@@ -96,6 +97,8 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
     application.include_router(food_logs.router)
     application.include_router(activity_logs.router)
     application.include_router(image_analysis.router)
+    application.include_router(coach.router)
+    application.include_router(analyst.router)
     return application
 
 

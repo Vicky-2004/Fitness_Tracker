@@ -4,6 +4,8 @@ import Dashboard from "./pages/Dashboard";
 import FoodLog from "./pages/FoodLog";
 import ActivityLog from "./pages/ActivityLog";
 import Profile from "./pages/Profile";
+import Coach from "./pages/Coach";
+import Analyst from "./pages/Analyst";
 import { useAppContext } from "./context/AppContext";
 import Login from "./pages/Login";
 import Loding from "./components/Loding";
@@ -29,6 +31,8 @@ const App = () => {
           <Route index element={<Dashboard />} />
           <Route path="food" element={<FoodLog />} />
           <Route path="activity" element={<ActivityLog />} />
+          <Route path="coach" element={<Coach />} />
+          <Route path="analyst" element={<Analyst />} />
           <Route path="profile" element={<Profile />} />
         </Route>
       </Routes>

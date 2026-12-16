@@ -144,3 +144,49 @@ def test_username_update_integrity_error_rolls_back(client: TestClient, monkeypa
     assert ok_res.status_code == 200
     assert ok_res.json()["username"] == "firstuser"
     assert ok_res.json()["age"] == 29
+
+
+def test_user_macro_targets_calculation_and_custom_overrides(client: TestClient):
+    headers, auth_payload = register_and_get_headers(client)
+
+    # Default 2000 kcal maintain targets (25% P / 45% C / 30% F)
+    assert auth_payload["user"]["dailyProteinTarget"] == 125
+    assert auth_payload["user"]["dailyCarbsTarget"] == 225
+    assert auth_payload["user"]["dailyFatTarget"] == 67
+
+    # Lose weight goal at 1800 kcal (30% P / 40% C / 30% F)
+    lose_res = client.put(
+        "/api/users/me",
+        headers=headers,
+        json={"goal": "lose", "dailyCalorieIntake": 1800},
+    )
+    assert lose_res.status_code == 200
+    assert lose_res.json()["dailyProteinTarget"] == 135
+    assert lose_res.json()["dailyCarbsTarget"] == 180
+    assert lose_res.json()["dailyFatTarget"] == 60
+
+    # Gain muscle goal at 2600 kcal (25% P / 50% C / 25% F)
+    gain_res = client.put(
+        "/api/users/me",
+        headers=headers,
+        json={"goal": "gain", "dailyCalorieIntake": 2600},
+    )
+    assert gain_res.status_code == 200
+    assert gain_res.json()["dailyProteinTarget"] == 162
+    assert gain_res.json()["dailyCarbsTarget"] == 325
+    assert gain_res.json()["dailyFatTarget"] == 72
+
+    # Custom overrides persist cleanly
+    custom_res = client.put(
+        "/api/users/me",
+        headers=headers,
+        json={
+            "dailyProteinTarget": 180,
+            "dailyCarbsTarget": 300,
+            "dailyFatTarget": 70,
+        },
+    )
+    assert custom_res.status_code == 200
+    assert custom_res.json()["dailyProteinTarget"] == 180
+    assert custom_res.json()["dailyCarbsTarget"] == 300
+    assert custom_res.json()["dailyFatTarget"] == 70

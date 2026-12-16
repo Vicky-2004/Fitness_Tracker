@@ -54,7 +54,7 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices("GEMINI_MODEL"),
     )
 
-    # In-memory Food Snap rate limiting per user.
+    # In-memory rate limiting per user.
     food_snap_rate_limit_requests: int = Field(
         default=5,
         ge=1,
@@ -64,6 +64,26 @@ class Settings(BaseSettings):
         default=60,
         ge=1,
         validation_alias=AliasChoices("FOOD_SNAP_RATE_LIMIT_WINDOW_SECONDS"),
+    )
+    coach_rate_limit_requests: int = Field(
+        default=15,
+        ge=1,
+        validation_alias=AliasChoices("COACH_RATE_LIMIT_REQUESTS"),
+    )
+    coach_rate_limit_window_seconds: int = Field(
+        default=60,
+        ge=1,
+        validation_alias=AliasChoices("COACH_RATE_LIMIT_WINDOW_SECONDS"),
+    )
+    analyst_rate_limit_requests: int = Field(
+        default=10,
+        ge=1,
+        validation_alias=AliasChoices("ANALYST_RATE_LIMIT_REQUESTS"),
+    )
+    analyst_rate_limit_window_seconds: int = Field(
+        default=60,
+        ge=1,
+        validation_alias=AliasChoices("ANALYST_RATE_LIMIT_WINDOW_SECONDS"),
     )
 
     # Comma-separated allowed CORS origins (e.g. http://localhost:5173,https://your-app.vercel.app).

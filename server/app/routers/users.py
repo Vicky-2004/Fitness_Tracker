@@ -41,6 +41,12 @@ def _apply_profile_updates(user: User, payload: UserProfileUpdate, db: Session) 
         user.daily_calorie_intake = update_data["dailyCalorieIntake"]
     if "dailyCalorieBurn" in update_data:
         user.daily_calorie_burn = update_data["dailyCalorieBurn"]
+    if "dailyProteinTarget" in update_data:
+        user.daily_protein_target = update_data["dailyProteinTarget"]
+    if "dailyCarbsTarget" in update_data:
+        user.daily_carbs_target = update_data["dailyCarbsTarget"]
+    if "dailyFatTarget" in update_data:
+        user.daily_fat_target = update_data["dailyFatTarget"]
 
     try:
         db.add(user)

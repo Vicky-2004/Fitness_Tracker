@@ -1,21 +1,16 @@
 """Food Snap image analysis endpoint with MIME, magic-byte, size, and rate-limit guards."""
 
-from collections import defaultdict, deque
-import threading
-import time
-
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 
 from app.auth import get_current_user
 from app.config import get_settings
 from app.models import User
 from app.schemas import ImageAnalysisResponse
-from app.services.gemini_service import (
-    GeminiAnalysisError,
-    GeminiConfigurationError,
-    GeminiRateLimitError,
-    GeminiUnavailableError,
-    analyze_food_image,
+from app.services.gemini_service import analyze_food_image
+from app.utils import (
+    GEMINI_SERVICE_EXCEPTIONS,
+    SlidingWindowRateLimiter,
+    gemini_error_to_http_exception,
 )
 
 router = APIRouter(prefix="/api", tags=["Image Analysis"])
@@ -34,49 +29,9 @@ _HEIF_FAMILY = {"image/heic", "image/heif"}
 _HEIC_BRANDS = {b"heic", b"heix", b"hevc", b"hevx", b"heim", b"heis", b"hevm", b"hevs"}
 _HEIF_BRANDS = {b"mif1", b"msf1"}
 
-
-class SlidingWindowRateLimiter:
-    """Thread-safe in-memory per-user sliding-window rate limiter."""
-
-    def __init__(self) -> None:
-        self._lock = threading.Lock()
-        self._events: dict[int, deque[float]] = defaultdict(deque)
-
-    def check_and_consume(self, user_id: int, max_requests: int, window_seconds: int) -> None:
-        """Record an attempt or raise HTTP 429 if the user exceeded the window limit."""
-        now = time.monotonic()
-        cutoff = now - window_seconds
-
-        with self._lock:
-            bucket = self._events[user_id]
-            while bucket and bucket[0] <= cutoff:
-                bucket.popleft()
-
-            if len(bucket) >= max_requests:
-                retry_after = max(1, int(window_seconds - (now - bucket[0])) + 1)
-                raise HTTPException(
-                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                    detail="Too many Food Snap requests. Please wait a minute and try again.",
-                    headers={"Retry-After": str(retry_after)},
-                )
-
-            bucket.append(now)
-
-            # Prune stale empty entries to keep memory bounded.
-            if len(self._events) > 1000:
-                stale_keys = [
-                    uid for uid, q in self._events.items() if not q or q[-1] <= cutoff
-                ]
-                for uid in stale_keys:
-                    del self._events[uid]
-
-    def reset(self) -> None:
-        """Clear all recorded rate-limit timestamps (for automated tests)."""
-        with self._lock:
-            self._events.clear()
-
-
-food_snap_rate_limiter = SlidingWindowRateLimiter()
+food_snap_rate_limiter = SlidingWindowRateLimiter(
+    limit_message="Too many Food Snap requests. Please wait a minute and try again."
+)
 
 
 def reset_food_snap_rate_limiter() -> None:
@@ -152,20 +107,7 @@ async def analyze_image_endpoint(
 
     try:
         result = analyze_food_image(image_bytes=image_bytes, mime_type=detected_mime)
-    except (GeminiConfigurationError, GeminiUnavailableError) as exc:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=str(exc),
-        ) from exc
-    except GeminiRateLimitError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail=str(exc),
-        ) from exc
-    except GeminiAnalysisError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=str(exc),
-        ) from exc
+    except GEMINI_SERVICE_EXCEPTIONS as exc:
+        raise gemini_error_to_http_exception(exc) from exc
 
     return ImageAnalysisResponse(success=True, result=result)

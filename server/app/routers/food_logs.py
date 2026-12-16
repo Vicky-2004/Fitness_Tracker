@@ -39,6 +39,9 @@ def create_food_log(
         name=payload.name,
         meal_type=payload.mealType,
         calories=payload.calories,
+        protein=payload.protein,
+        carbs=payload.carbs,
+        fat=payload.fat,
     )
     db.add(entry)
     db.commit()
@@ -74,6 +77,12 @@ def update_food_log(
         entry.calories = updates["calories"]
     if "mealType" in updates and updates["mealType"] is not None:
         entry.meal_type = updates["mealType"]
+    if "protein" in updates:
+        entry.protein = updates["protein"]
+    if "carbs" in updates:
+        entry.carbs = updates["carbs"]
+    if "fat" in updates:
+        entry.fat = updates["fat"]
 
     db.add(entry)
     db.commit()

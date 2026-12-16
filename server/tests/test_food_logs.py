@@ -140,3 +140,73 @@ def test_food_log_postgresql_int32_boundaries_and_invalid_ids(client: TestClient
 
     for non_pk_id in ("-5", "²"):
         assert client.get(f"/api/food-logs/{non_pk_id}", headers=headers).status_code == 404
+
+
+def test_food_log_macros_crud_validation_and_backward_compatibility(client: TestClient):
+    headers, _ = register_and_get_headers(client)
+
+    # 1. Legacy food log without macro values works cleanly with None macros
+    legacy_res = client.post(
+        "/api/food-logs",
+        headers=headers,
+        json={"name": "Simple Banana", "calories": 105, "mealType": "snack"},
+    )
+    assert legacy_res.status_code == 201
+    legacy = legacy_res.json()
+    assert legacy["protein"] is None
+    assert legacy["carbs"] is None
+    assert legacy["fat"] is None
+
+    # 2. Food log with full decimal macros rounds cleanly to 1 decimal place
+    macro_res = client.post(
+        "/api/food-logs",
+        headers=headers,
+        json={
+            "name": "Grilled Chicken Bowl",
+            "calories": 540,
+            "mealType": "lunch",
+            "protein": 42.34,
+            "carbs": 48.66,
+            "fat": 16.5,
+        },
+    )
+    assert macro_res.status_code == 201
+    macro_entry = macro_res.json()
+    assert macro_entry["protein"] == 42.3
+    assert macro_entry["carbs"] == 48.7
+    assert macro_entry["fat"] == 16.5
+
+    # 3. Partial update modifies protein without clobbering untouched carbs/fat
+    partial_put = client.put(
+        f"/api/food-logs/{macro_entry['documentId']}",
+        headers=headers,
+        json={"protein": 45.0},
+    )
+    assert partial_put.status_code == 200
+    assert partial_put.json()["protein"] == 45.0
+    assert partial_put.json()["carbs"] == 48.7
+    assert partial_put.json()["fat"] == 16.5
+
+    # Explicit null clears an individual macro field
+    clear_put = client.put(
+        f"/api/food-logs/{macro_entry['documentId']}",
+        headers=headers,
+        json={"fat": None},
+    )
+    assert clear_put.status_code == 200
+    assert clear_put.json()["fat"] is None
+
+    # 4. Macro validation rejects negative and out-of-range inputs
+    neg_protein = client.post(
+        "/api/food-logs",
+        headers=headers,
+        json={"name": "Bad", "calories": 200, "mealType": "lunch", "protein": -1},
+    )
+    assert neg_protein.status_code == 422
+
+    huge_carbs = client.post(
+        "/api/food-logs",
+        headers=headers,
+        json={"name": "Bad", "calories": 200, "mealType": "lunch", "carbs": 2500},
+    )
+    assert huge_carbs.status_code == 422

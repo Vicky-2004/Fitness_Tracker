@@ -61,7 +61,7 @@ def test_image_analysis_success_with_gemini_2_5_flash(client: TestClient, monkey
             captured_calls["config"] = config
             return SimpleNamespace(
                 parsed=None,
-                text='{"name": "Grilled Chicken Salad", "calories": 445.7}',
+                text='{"name": "Grilled Chicken Salad", "calories": 445.7, "protein": 36.44, "carbs": 18.2, "fat": 22.86}',
             )
 
     class FakeClient:
@@ -81,7 +81,13 @@ def test_image_analysis_success_with_gemini_2_5_flash(client: TestClient, monkey
     assert response.status_code == 200
     assert response.json() == {
         "success": True,
-        "result": {"name": "Grilled Chicken Salad", "calories": 446},
+        "result": {
+            "name": "Grilled Chicken Salad",
+            "calories": 446,
+            "protein": 36.4,
+            "carbs": 18.2,
+            "fat": 22.9,
+        },
     }
     assert captured_calls["model"] == "gemini-2.5-flash"
     assert captured_calls["api_key"] == "pytest-gemini-key"
@@ -137,7 +143,13 @@ def test_image_analysis_retries_transient_503_and_recovers(client: TestClient, m
     )
     assert response.status_code == 200
     assert attempts["count"] == 2
-    assert response.json()["result"] == {"name": "Oatmeal with Blueberries", "calories": 350}
+    assert response.json()["result"] == {
+        "name": "Oatmeal with Blueberries",
+        "calories": 350,
+        "protein": None,
+        "carbs": None,
+        "fat": None,
+    }
 
 
 def test_image_analysis_returns_friendly_503_when_overloaded(client: TestClient, monkeypatch):
@@ -266,3 +278,59 @@ def test_image_analysis_per_user_rate_limit(client: TestClient, monkeypatch):
         files={"image": ("banana.jpg", b"\xff\xd8\xff\xe0data", "image/jpeg")},
     )
     assert user_b_res.status_code == 200
+
+
+def test_image_analysis_handles_missing_and_invalid_ai_macro_estimates_gracefully(
+    client: TestClient, monkeypatch
+):
+    headers, _ = register_and_get_headers(client)
+
+    class PartialInvalidModels:
+        def generate_content(self, **_kwargs):
+            return SimpleNamespace(
+                parsed=None,
+                text='{"name": "Paneer Wrap", "calories": 420, "protein": "19.5", "carbs": -12, "fat": "not-a-number"}',
+            )
+
+    class PartialInvalidClient:
+        def __init__(self, api_key: str):
+            self.models = PartialInvalidModels()
+
+    monkeypatch.setattr(gemini_service.genai, "Client", PartialInvalidClient)
+
+    res = client.post(
+        "/api/image-analysis",
+        headers=headers,
+        files={"image": ("wrap.jpg", b"\xff\xd8\xff\xe0data", "image/jpeg")},
+    )
+    assert res.status_code == 200
+    assert res.json() == {
+        "success": True,
+        "result": {
+            "name": "Paneer Wrap",
+            "calories": 420,
+            "protein": 19.5,
+            "carbs": None,
+            "fat": None,
+        },
+    }
+
+    # Unreasonable calorie estimate (>20000) is cleanly rejected with 502
+    class BadCalorieModels:
+        def generate_content(self, **_kwargs):
+            return SimpleNamespace(
+                parsed=None,
+                text='{"name": "Mystery Feast", "calories": 99999, "protein": 10}',
+            )
+
+    class BadCalorieClient:
+        def __init__(self, api_key: str):
+            self.models = BadCalorieModels()
+
+    monkeypatch.setattr(gemini_service.genai, "Client", BadCalorieClient)
+    bad_cal_res = client.post(
+        "/api/image-analysis",
+        headers=headers,
+        files={"image": ("bad.jpg", b"\xff\xd8\xff\xe0data", "image/jpeg")},
+    )
+    assert bad_cal_res.status_code == 502
