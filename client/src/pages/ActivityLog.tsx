@@ -13,7 +13,7 @@ import {
 import Input from "../components/ui/Input";
 import Button from "../components/ui/Button";
 import toast from "react-hot-toast";
-import api from "../configs/api";
+import api, { getApiErrorMessage } from "../configs/api";
 
 const ActivityLog = () => {
   const { allActivityLogs, setAllActivityLogs } = useAppContext();
@@ -53,7 +53,7 @@ const ActivityLog = () => {
     }
 
     try {
-      const {data} = await api.post('/api/activity-logs', {data: formData})
+      const { data } = await api.post('/api/activity-logs', formData);
 
       setAllActivityLogs((prev: ActivityEntry[]) => [...prev, data]);
 
@@ -62,9 +62,9 @@ const ActivityLog = () => {
       setError("");
 
       toast.success("Activity Added Successfully");
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.log(error);
-      toast.error(error?.response?.data?.error?.message || error?.message);
+      toast.error(getApiErrorMessage(error, "Failed to add activity"));
     }
   };
 
@@ -89,7 +89,7 @@ const ActivityLog = () => {
     setFormData({ ...formData, duration, calories });
   };
 
-  const handleDelete = async (documentId: string) => {
+  const handleDelete = async (idOrDocId: string | number) => {
   try {
     const confirm = window.confirm(
       'Are you sure you want to delete this entry?'
@@ -97,17 +97,17 @@ const ActivityLog = () => {
 
     if (!confirm) return;
 
-    await api.delete(`/api/activity-logs/${documentId}`);
+    await api.delete(`/api/activity-logs/${idOrDocId}`);
 
-    setAllActivityLogs(prev =>
-      prev.filter((a) => a.documentId !== documentId)
+    setAllActivityLogs((prev) =>
+      prev.filter(
+        (a) => a.documentId !== idOrDocId && String(a.id) !== String(idOrDocId),
+      ),
     );
-
-  } catch (error: any) {
+    toast.success("Activity deleted successfully");
+  } catch (error: unknown) {
     console.log(error);
-    toast.error(
-      error?.response?.data?.error?.message || error?.message
-    );
+    toast.error(getApiErrorMessage(error, "Failed to delete activity"));
   }
 };
 
@@ -294,7 +294,9 @@ const ActivityLog = () => {
                       </p>
                     </div>
                     <button
-                      onClick={() => handleDelete(activity.documentId)}
+                      onClick={() =>
+                        handleDelete(activity.documentId || activity.id)
+                      }
                       className="p-2 text-red-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors"
                     >
                       <Trash2Icon className="w-4 h-4" />

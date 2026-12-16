@@ -14,7 +14,7 @@ import Input from "../components/ui/Input";
 import Button from "../components/ui/Button"; 
 import { ageRanges, goalOptions } from "../assets/assets";
 import Slider from "../components/ui/Slider";
-import api from "../configs/api";
+import api, { getApiErrorMessage } from "../configs/api";
 
 const Onboarding = () => {
   const [step, setStep] = useState(1);
@@ -64,13 +64,13 @@ const Onboarding = () => {
 
       localStorage.setItem("fitnessUser", JSON.stringify(userData));
 
-      try{
-        await api.put(`/api/users/${user?.id}`, userData)
+      try {
+        await api.put("/api/users/me", userData);
         toast.success("Profile updated successfully");
         setOnboardingCompleted(true);
         fetchUser(user?.token || "");
-      } catch(error:any){ 
-        toast.error(error.message)
+      } catch (error: unknown) {
+        toast.error(getApiErrorMessage(error, "Failed to save profile"));
       }
     }
   };
@@ -225,7 +225,7 @@ const Onboarding = () => {
 
                       setFormData({
                         ...formData,
-                        goal: (option.value as "lose") || "maintain" || "gain",
+                        goal: option.value as "lose" | "maintain" | "gain",
                         dailyCalorieIntake: intake,
                         dailyCalorieBurn: burn,
                       });

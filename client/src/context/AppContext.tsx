@@ -1,4 +1,4 @@
-import { createContext, useState, useContext, useEffect } from "react";
+import { createContext, useState, useContext, useEffect, useCallback } from "react";
 import {
   initialState,
   type ActivityEntry,
@@ -8,7 +8,7 @@ import {
   type AppContextType,
 } from "../types";
 import { useNavigate } from "react-router-dom";
-import api from "../configs/api";
+import api, { getApiErrorMessage } from "../configs/api";
 import toast from "react-hot-toast";
 
 const AppContext = createContext<AppContextType>(initialState);
@@ -28,101 +28,140 @@ export const AppProvider = ({ children }: { children: React.ReactNode }) => {
   const [allFoodLogs, setAllFoodLogs] = useState<FoodEntry[]>([]);
   const [allActivityLogs, setAllActivityLogs] = useState<ActivityEntry[]>([]);
 
-  const signup = async (credentials: Credentials) => {
-    try {
-      const { data } = await api.post("/api/auth/local/register", credentials);
+  const logout = useCallback(() => {
+    localStorage.removeItem("token");
+    localStorage.removeItem("onboardingCompleted");
+    setUser(null);
+    setAllFoodLogs([]);
+    setAllActivityLogs([]);
+    setOnboardingCompletedState(false);
+    delete api.defaults.headers.common["Authorization"];
+    navigate("/");
+  }, [navigate]);
 
-      setUser({ ...data.user, token: data.jwt });
+  const fetchUserInternal = useCallback(
+    async (token: string): Promise<boolean> => {
+      try {
+        const { data } = await api.get("/api/users/me", {
+          headers: { Authorization: `Bearer ${token}` },
+        });
 
-      if (data?.user?.age && data?.user?.weight && data?.user?.goal) {
-        setOnboardingCompletedState(true);
-        localStorage.setItem("onboardingCompleted", "true");
+        setUser({ ...data, token });
+
+        if (data?.age && data?.weight && data?.goal) {
+          setOnboardingCompletedState(true);
+          localStorage.setItem("onboardingCompleted", "true");
+        } else {
+          setOnboardingCompletedState(false);
+          localStorage.removeItem("onboardingCompleted");
+        }
+
+        api.defaults.headers.common["Authorization"] = `Bearer ${token}`;
+        return true;
+      } catch (error: unknown) {
+        console.error("Fetch User Error:", error);
+        const status = (error as { response?: { status?: number } })?.response
+          ?.status;
+        if (status === 401) {
+          logout();
+        } else {
+          // Preserve token in localStorage across Render Free cold starts / transient outages.
+          toast.error(
+            getApiErrorMessage(
+              error,
+              "Unable to reach server. Please retry in a moment.",
+            ),
+          );
+        }
+        return false;
+      } finally {
+        setIsUserFetched(true);
       }
+    },
+    [logout],
+  );
 
-      localStorage.setItem("token", data.jwt);
-      api.defaults.headers.common["Authorization"] = `Bearer ${data.jwt}`;
-    } catch (error: any) {
-      console.log(error);
-      toast.error(error?.response?.data?.error?.message || error?.message);
-    }
-  };
+  const fetchUser = useCallback(
+    async (token: string): Promise<void> => {
+      await fetchUserInternal(token);
+    },
+    [fetchUserInternal],
+  );
 
-  const login = async (credentials: Credentials) => {
-    try {
-      const { data } = await api.post("/api/auth/local", {
-        identifier: credentials.email,
-        password: credentials.password,
-      });
-
-      setUser({ ...data.user, token: data.jwt });
-
-      if (data?.user?.age && data?.user?.weight && data?.user?.goal) {
-        setOnboardingCompletedState(true);
-        localStorage.setItem("onboardingCompleted", "true");
-      }
-
-      localStorage.setItem("token", data.jwt);
-      api.defaults.headers.common["Authorization"] = `Bearer ${data.jwt}`;
-    } catch (error: any) {
-      console.log(error);
-      toast.error(error?.response?.data?.error?.message || error?.message);
-    }
-  };
-
-  const fetchUser = async (token: string) => {
-    try {
-      const { data } = await api.get("/api/users/me", {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-
-      setUser({ ...data, token });
-
-      if (data?.age && data?.weight && data?.goal) {
-        setOnboardingCompletedState(true);
-        localStorage.setItem("onboardingCompleted", "true");
-      }
-
-      api.defaults.headers.common["Authorization"] = `Bearer ${token}`;
-    } catch (error: any) {
-      console.error("Fetch User Error:", error);
-
-      if (error.response?.status === 401) logout();
-    } finally {
-      setIsUserFetched(true);
-    }
-  };
-
-  const fetchFoodLogs = async (token: string) => {
+  const fetchFoodLogs = useCallback(async (token: string) => {
     try {
       const { data } = await api.get("/api/food-logs", {
         headers: { Authorization: `Bearer ${token}` },
       });
       setAllFoodLogs(data);
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.log(error);
-      toast.error(error?.response?.data?.error?.message || error?.message);
+      toast.error(getApiErrorMessage(error, "Failed to load food logs"));
     }
-  };
+  }, []);
 
-  const fetchActivityLogs = async (token: string) => {
+  const fetchActivityLogs = useCallback(async (token: string) => {
     try {
       const { data } = await api.get("/api/activity-logs", {
         headers: { Authorization: `Bearer ${token}` },
       });
       setAllActivityLogs(data);
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.log(error);
-      toast.error(error?.response?.data?.error?.message || error?.message);
+      toast.error(getApiErrorMessage(error, "Failed to load activity logs"));
+    }
+  }, []);
+
+  const signup = async (credentials: Credentials) => {
+    try {
+      const { data } = await api.post("/api/auth/register", credentials);
+
+      localStorage.setItem("token", data.jwt);
+      api.defaults.headers.common["Authorization"] = `Bearer ${data.jwt}`;
+      setUser({ ...data.user, token: data.jwt });
+      setAllFoodLogs([]);
+      setAllActivityLogs([]);
+
+      if (data?.user?.age && data?.user?.weight && data?.user?.goal) {
+        setOnboardingCompletedState(true);
+        localStorage.setItem("onboardingCompleted", "true");
+      } else {
+        setOnboardingCompletedState(false);
+        localStorage.removeItem("onboardingCompleted");
+      }
+    } catch (error: unknown) {
+      console.log(error);
+      toast.error(getApiErrorMessage(error, "Failed to create account"));
     }
   };
 
-  const logout = () => {
-    localStorage.removeItem("token");
-    localStorage.removeItem("onboardingCompleted");
-    setUser(null);
-    setOnboardingCompletedState(false);
-    api.defaults.headers.common["Authorization"] = "";
-    navigate("/");
+  const login = async (credentials: Credentials) => {
+    try {
+      const { data } = await api.post("/api/auth/login", {
+        email: credentials.email,
+        password: credentials.password,
+      });
+
+      localStorage.setItem("token", data.jwt);
+      api.defaults.headers.common["Authorization"] = `Bearer ${data.jwt}`;
+      setUser({ ...data.user, token: data.jwt });
+
+      if (data?.user?.age && data?.user?.weight && data?.user?.goal) {
+        setOnboardingCompletedState(true);
+        localStorage.setItem("onboardingCompleted", "true");
+      } else {
+        setOnboardingCompletedState(false);
+        localStorage.removeItem("onboardingCompleted");
+      }
+
+      await Promise.all([
+        fetchFoodLogs(data.jwt),
+        fetchActivityLogs(data.jwt),
+      ]);
+    } catch (error: unknown) {
+      console.log(error);
+      toast.error(getApiErrorMessage(error, "Failed to sign in"));
+    }
   };
 
   useEffect(() => {
@@ -130,14 +169,15 @@ export const AppProvider = ({ children }: { children: React.ReactNode }) => {
 
     if (token) {
       (async () => {
-        await fetchUser(token);
-        await fetchFoodLogs(token);
-        await fetchActivityLogs(token);
+        const loaded = await fetchUserInternal(token);
+        if (loaded && localStorage.getItem("token")) {
+          await Promise.all([fetchFoodLogs(token), fetchActivityLogs(token)]);
+        }
       })();
     } else {
       setIsUserFetched(true);
     }
-  }, []);
+  }, [fetchUserInternal, fetchFoodLogs, fetchActivityLogs]);
 
   const value: AppContextType = {
     user,

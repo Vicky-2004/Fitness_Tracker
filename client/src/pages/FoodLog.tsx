@@ -18,7 +18,7 @@ import {
 import Input from "../components/ui/Input";
 import Select from "../components/ui/Select";
 import toast from "react-hot-toast";
-import api from "../configs/api";
+import api, { getApiErrorMessage } from "../configs/api";
 
 const FoodLog = () => {
   const { allFoodLogs, setAllFoodLogs } = useAppContext();
@@ -55,19 +55,20 @@ const FoodLog = () => {
     }
 
     try {
-      const { data } = await api.post("/api/food-logs", { data: formData });
+      const { data } = await api.post("/api/food-logs", formData);
       setAllFoodLogs((prev) => [...prev, data]);
       setFormData({ name: "", calories: 0, mealType: "" });
       setShowForm(false);
-    } catch (error: any) {
+      toast.success("Food entry added successfully");
+    } catch (error: unknown) {
       console.log(error);
-      toast.error(error?.response?.data?.error?.message || error?.message);
+      toast.error(getApiErrorMessage(error, "Failed to add food entry"));
     }
   };
 
-  const handleDelete = async (documentId?: string) => {
+  const handleDelete = async (idOrDocId?: string | number) => {
     try {
-      if (!documentId) {
+      if (!idOrDocId) {
         return toast.error("Document id not found");
       }
 
@@ -76,17 +77,25 @@ const FoodLog = () => {
       );
       if (!confirmDelete) return;
 
-      await api.delete(`/api/food-logs/${documentId}`);
+      await api.delete(`/api/food-logs/${idOrDocId}`);
 
       setAllFoodLogs((prev) =>
-        prev.filter((e) => e.documentId !== documentId),
+        prev.filter(
+          (e) =>
+            e.documentId !== idOrDocId && String(e.id) !== String(idOrDocId),
+        ),
       );
-      setEntries((prev) => prev.filter((e) => e.documentId !== documentId));
+      setEntries((prev) =>
+        prev.filter(
+          (e) =>
+            e.documentId !== idOrDocId && String(e.id) !== String(idOrDocId),
+        ),
+      );
 
       toast.success("Entry deleted successfully");
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.log(error);
-      toast.error(error?.response?.data?.error?.message || error?.message);
+      toast.error(getApiErrorMessage(error, "Failed to delete entry"));
     }
   };
 
@@ -140,23 +149,21 @@ const FoodLog = () => {
       }
 
       const { data: newEntry } = await api.post("/api/food-logs", {
-        data: {
-          name: result.name,
-          calories: result.calories,
-          mealType,
-        },
+        name: result.name,
+        calories: result.calories,
+        mealType,
       });
 
       setAllFoodLogs((prev) => [...prev, newEntry]);
-
+      toast.success(`Added ${result.name} (${result.calories} kcal)`);
+    } catch (error: unknown) {
+      console.log(error);
+      toast.error(getApiErrorMessage(error, "Failed to analyze food image"));
+    } finally {
+      setLoading(false);
       if (inputRef.current) {
         inputRef.current.value = "";
       }
-    } catch (error: any) {
-      console.log(error);
-      toast.error(error?.response?.data?.error?.message || error?.message);
-    } finally {
-      setLoading(false);
     }
   };
 
@@ -325,7 +332,9 @@ const FoodLog = () => {
                         <div className="flex items-center gap-3">
                           <span>{entry.calories} kcal</span>
                           <button
-                            onClick={() => handleDelete(entry.documentId)}
+                            onClick={() =>
+                              handleDelete(entry.documentId || entry.id)
+                            }
                             className="p-2 text-red-500 hover:bg-red-100 rounded-lg"
                             type="button"
                           >

@@ -9,7 +9,7 @@ import { goalLabels, goalOptions } from "../assets/assets";
 import Input from "../components/ui/Input";
 import Select from "../components/ui/Select";
 import toast from "react-hot-toast";
-import api from "../configs/api";
+import api, { getApiErrorMessage } from "../configs/api";
 
 const Profile = () => {
   const { user, logout, fetchUser, allFoodLogs, allActivityLogs } =
@@ -47,14 +47,14 @@ const Profile = () => {
 
   const handleSave = async () => {
     try {
-      await api.put(`/api/users/${user?.id}`, formData)
+      await api.put("/api/users/me", formData);
       await fetchUser(user?.token || "");
       toast.success("Profile updated successfully");
-    } catch (error: any) {
+      setIsEditing(false);
+    } catch (error: unknown) {
       console.log(error);
-      toast.error(error?.messege || "Faild to update profile");
+      toast.error(getApiErrorMessage(error, "Failed to update profile"));
     }
-    setIsEditing(false);
   };
 
   const getStats = () => {
@@ -150,10 +150,10 @@ const Profile = () => {
                   onClick={() => {
                     setIsEditing(false);
                     setFormData({
-                      age: Number(user.age),
-                      weight: Number(user.weight),
-                      height: Number(user.height),
-                      goal: user.goal || "",
+                      age: Number(user.age || 0),
+                      weight: Number(user.weight || 0),
+                      height: Number(user.height || 0),
+                      goal: user.goal || "maintain",
                       dailyCalorieIntake: user.dailyCalorieIntake || 2000,
                       dailyCalorieBurn: user.dailyCalorieBurn || 400,
                     });
@@ -200,7 +200,7 @@ const Profile = () => {
                 </div>
 
                 {/* Height */}
-                {user.height !== 0 && (
+                {Boolean(user.height) && (
                   <div className="flex items-center gap-4 p-3 bg-slate-50 dark:bg-slate-800 rounded-lg transition-colors duration-200">
                     <div className="size-10 rounded-lg bg-green-100 dark:bg-green-900/20 flex items-center justify-center">
                       <User className="size-4.5 text-green-600 dark:text-green-400" />

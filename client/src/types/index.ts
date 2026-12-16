@@ -1,14 +1,14 @@
 // User
 export type User = {
-    id: string;
+    id: number | string;
     email: string;
     username: string;
     token: string;
     documentId?: string;
-    age?: number;
-    weight?: number;
-    height?: number;
-    goal?: "lose" | "maintain" | "gain";
+    age?: number | null;
+    weight?: number | null;
+    height?: number | null;
+    goal?: "lose" | "maintain" | "gain" | null;
     dailyCalorieIntake?: number;
     dailyCalorieBurn?: number;
     createdAt?: string;
